@@ -1,0 +1,57 @@
+# Builds the BlockWorld APK on GitHub Actions from the flat files of the zip.
+# Put this file in the repository as:  .github/workflows/build.yml
+# In the flat files "__" in a file name means a folder (app__src__main__... = app/src/main/...).
+name: Build BlockWorld APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the files
+        uses: actions/checkout@v4
+
+      - name: Rebuild the folders from the flat file names
+        shell: bash
+        run: |
+          set -e
+          mkdir -p _proj
+          for f in *; do
+            [ -f "$f" ] || continue
+            case "$f" in
+              README.md|CHANGES_*|tools__*) continue ;;
+            esac
+            dest="_proj/$(echo "$f" | sed 's#__#/#g')"
+            mkdir -p "$(dirname "$dest")"
+            cp "$f" "$dest"
+          done
+          echo "Project files:"
+          find _proj -type f | sort
+          test -f _proj/app/src/main/assets/atlas.png
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build the APK
+        working-directory: _proj
+        run: gradle --no-daemon assembleRelease
+
+      - name: Keep the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlockWorld-apk
+          path: _proj/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          
